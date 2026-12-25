@@ -9,9 +9,9 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-15, macos-26] }
+      matrix: { os: [macos-15-intel, macos-15, macos-26] }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Tests
@@ -20,6 +20,14 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
           PYTHON="$RUNNER_TEMP/py/bin/python" ./build-app.sh
+          # Une app universelle, quelle que soit la machine qui construit.
+          export DEVELOPER_DIR=/Library/Developer/CommandLineTools SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
+          BIN="../Selphy Tirage.app/Contents/MacOS/Selphy Tirage"
+          [ "$(uname -m)" = arm64 ] && OTHER=x86_64-apple-darwin || OTHER=aarch64-apple-darwin
+          rustup target add "$OTHER"
+          RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo build --release --target "$OTHER" --target-dir target.noindex
+          lipo -create "$BIN" "target.noindex/$OTHER/release/selphy-tirage" -output "$RUNNER_TEMP/uni"
+          cp "$RUNNER_TEMP/uni" "$BIN"; codesign --force --deep --sign - "../Selphy Tirage.app"
           mkdir -p out
           ditto -c -k --keepParent "../Selphy Tirage.app" "out/Selphy-Tirage-ja.zip"
           lipo -archs "../Selphy Tirage.app/Contents/MacOS/Selphy Tirage"
