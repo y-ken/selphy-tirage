@@ -1,0 +1,41 @@
+# Construction d'essai sur macOS, hors de la pull request.
+name: mac-build
+on:
+  push:
+    branches: [mac-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: cargo test --release --target-dir target.noindex
+      - name: App
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q pillow
+          PYTHON="$RUNNER_TEMP/py/bin/python" ./build-app.sh
+          mkdir -p out
+          ditto -c -k --keepParent "../Selphy Tirage.app" "out/Selphy-Tirage-ja.zip"
+          lipo -archs "../Selphy Tirage.app/Contents/MacOS/Selphy Tirage"
+          codesign --verify --deep --strict "../Selphy Tirage.app"
+      - uses: actions/upload-artifact@v4
+        with: { name: Selphy-Tirage-ja, path: out/Selphy-Tirage-ja.zip }
+      - name: Captures
+        if: always()
+        env: { SELPHY_LANG: ja }
+        run: |
+          mkdir -p shots; export SELPHY_HOME="$RUNNER_TEMP/selphy"
+          sw_vers; defaults read -g AppleLanguages || true
+          ls /System/Library/Fonts | grep -i "ヒラギノ" || true
+          B="$PWD/../Selphy Tirage.app/Contents/MacOS/Selphy Tirage"
+          run() { perl -e 'alarm 90; exec @ARGV' "$B" "$@" || echo "ECHEC($?) $*"; }
+          run --install
+          run --mire shots/mire.png
+          for s in home calib print; do run --shot "shots/$s.png" "$s" shots/mire.png; done
+          ls -l shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: shots }
