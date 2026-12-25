@@ -7,7 +7,10 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-26] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +25,7 @@ jobs:
           lipo -archs "../Selphy Tirage.app/Contents/MacOS/Selphy Tirage"
           codesign --verify --deep --strict "../Selphy Tirage.app"
       - uses: actions/upload-artifact@v4
-        with: { name: Selphy-Tirage-ja, path: out/Selphy-Tirage-ja.zip }
+        with: { name: 'Selphy-Tirage-ja-${{ matrix.os }}', path: out/Selphy-Tirage-ja.zip }
       - name: Captures
         if: always()
         env: { SELPHY_LANG: ja }
@@ -38,4 +41,4 @@ jobs:
           ls -l shots
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: captures, path: shots }
+        with: { name: 'captures-${{ matrix.os }}', path: shots }
